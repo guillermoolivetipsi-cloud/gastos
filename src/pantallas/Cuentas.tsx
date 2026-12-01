@@ -41,7 +41,7 @@ export function ListaCuentas() {
     const x = proximo(c);
     return (
       <button key={c.id} className="fila" style={{ width: "100%", textAlign: "left" }} onClick={() => nav.abrir({ p: "tarjeta", id: c.id, periodo: x.periodo })}>
-        <span className="izq"><T.IconCreditCard size={18} /><span><div>{c.nombre}</div><div className="mini tenue">cierra {x.r.confirmado ? "" : "~"}{fechaCorta(x.r.cierre, false)} · vence ~{fechaCorta(x.r.vence, false)}</div></span></span>
+        <span className="izq"><T.IconCreditCard size={18} /><span><div>{c.nombre}</div><div className="mini tenue">cierra {x.r.confirmado ? "" : "~"}{fechaCorta(x.r.cierre, false)} · vence {x.r.cuenta.vencimientos?.[x.r.periodo] ? "" : "~"}{fechaCorta(x.r.vence, false)}</div></span></span>
         <span className="num derecha">{x.real ? "" : "~"}{num(x.total, 0)}</span>
       </button>
     );
@@ -199,7 +199,7 @@ export function Tarjeta({ id, periodo: inicial }: { id: string; periodo?: string
                 <input type="date" value={r.cierre} min={`${periodo}-01`} max={ultimoDia(periodo)} aria-label="Día de cierre"
                   onChange={e => e.target.value && confirmarCierre(Number(e.target.value.slice(8)))} style={{ position: "absolute", inset: 0, opacity: 0, width: "100%" }} />
               </label>
-              {r.confirmado ? <> (confirmado · <button className="viol mini" onClick={borrarCierre}>volver al estimado</button>)</> : " (estimado)"} · vence ~{fechaCorta(r.vence, false)}
+              {r.confirmado ? <> (confirmado · <button className="viol mini" onClick={borrarCierre}>volver al estimado</button>)</> : " (estimado)"} · vence {r.cuenta.vencimientos?.[r.periodo] ? "" : "~"}{fechaCorta(r.vence, false)}
             </div>
             {(previsto > 0 || r.enCuotas > 0) && (
               <div className="mini tenue">{num(r.total, 0)} de consumos{previsto > 0 && <span className="ambar"> · +{num(previsto, 0)} de recurrentes que faltan</span>}{r.enCuotas > 0 ? ` · ${num(r.enCuotas, 0)} en cuotas` : ""}</div>

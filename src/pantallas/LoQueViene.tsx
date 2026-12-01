@@ -240,7 +240,7 @@ function Tarjetas({ periodo }: { periodo: string }) {
                 {/* Caja corta (regla de Tarjetas): el total grande y una línea; tocarla abre los consumos. */}
                 <button style={{ width: "100%", textAlign: "left", marginTop: 8 }} onClick={() => nav.abrir({ p: "tarjeta", id: r.cuenta.id, periodo: r.periodo })}>
                   <div className="num" style={{ fontSize: 30, fontWeight: 300, lineHeight: 1.1 }}>{real ? "" : "~"}{num(totalR, 0)} <span className="chico tenue">USD</span></div>
-                  <div className="mini tenue" style={{ marginTop: 4 }}>vence ~{fechaCorta(r.vence, false)} · {r.items.length} consumos ›</div>
+                  <div className="mini tenue" style={{ marginTop: 4 }}>vence {r.cuenta.vencimientos?.[r.periodo] ? "" : "~"}{fechaCorta(r.vence, false)} · {r.items.length} consumos ›</div>
                 </button>
                 {insts.length > 0 && (
                   <div className="sep" style={{ marginTop: 8, paddingTop: 6 }}>
