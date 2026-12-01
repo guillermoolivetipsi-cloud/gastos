@@ -29,6 +29,8 @@ export type Resumen = {
   /** "2026-09-25". Null si el PDF no las trae con un formato conocido: se preguntan. */
   cierre: string | null;
   vencimiento: string | null;
+  /** El cierre del resumen que viene, si el PDF lo trae (Galicia lo trae). */
+  proximoCierre: string | null;
 };
 
 /** "25-Sep-26", "25/09/26", "25 Sep 2026" → "2026-09-25" */
@@ -95,10 +97,18 @@ export function leerResumen(texto: string): Resumen {
   const declaradoArs = sub ? num(sub[1]) : null;
   const declaradoUsd = sub ? num(sub[2]) : null;
 
+  // Galicia (Visa y Mastercard) pone las fechas en una fila sin rótulos: cierre anterior,
+  // vencimiento anterior, cierre, vencimiento, próximo cierre y próximo vencimiento
+  // («29-Oct-26 11-Nov-26 26-Nov-26 04-Dic-26 30-Dic-26 08-Ene-27»).
+  const F = String.raw`(\d{1,2})-([A-Za-z]{3})-(\d{2})`;
+  const seis = texto.match(new RegExp(Array(6).fill(F).join(String.raw`\s+`)));
+  const deSeis = (k: number) => (seis ? fechaSuelta(seis[3 * k + 1], seis[3 * k + 2], seis[3 * k + 3]) : null);
+
   return {
     numero, tarjeta, consumos, sumaArs, sumaUsd, declaradoArs, declaradoUsd,
-    cierre: fechaDe(texto, "CIERRE\\s+ACTUAL") ?? fechaDe(texto, "CIERRE"),
-    vencimiento: fechaDe(texto, "VENCIMIENTO\\s+ACTUAL") ?? fechaDe(texto, "VENCIMIENTO"),
+    cierre: deSeis(2) ?? fechaDe(texto, "CIERRE\\s+ACTUAL") ?? fechaDe(texto, "CIERRE"),
+    vencimiento: deSeis(3) ?? fechaDe(texto, "VENCIMIENTO\\s+ACTUAL") ?? fechaDe(texto, "VENCIMIENTO"),
+    proximoCierre: deSeis(4),
     cuadra: sub ? Math.abs(sumaArs - declaradoArs!) < 1 && Math.abs(sumaUsd - declaradoUsd!) < 0.05 : null,
   };
 }

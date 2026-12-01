@@ -20,3 +20,11 @@ it("lee las fechas de cierre y vencimiento en los formatos habituales", () => {
   expect(leerResumen("Cierre actual: 25/09/2026\nVencimiento actual: 06/10/2026").cierre).toBe("2026-09-25");
   expect(leerResumen(PESOS).cierre).toBeNull();
 });
+
+it("Galicia: las fechas vienen en una fila sin rótulos (cierre, vencimiento y el próximo cierre)", async () => {
+  const { conCierres } = await import("./aplicarResumen");
+  const r = leerResumen(`Resumen de tarjeta de credito VISA\n959.875,45\n835,94\n29-Oct-26 11-Nov-26 26-Nov-26 04-Dic-26 30-Dic-26 08-Ene-27\nDETALLE DEL CONSUMO\n`);
+  expect([r.cierre, r.vencimiento, r.proximoCierre]).toEqual(["2026-11-26", "2026-12-04", "2026-12-30"]);
+  // La tarjeta estaba en «entre el 5 y el 10»: queda con los dos cierres reales y el rango corrido.
+  expect(conCierres({ cierreDesde: 5, cierreHasta: 10 }, "2026-11-26", "2026-12-30")).toEqual({ cierres: { "2026-11": 26, "2026-12": 30 }, cierreDesde: 26, cierreHasta: 30 });
+});
