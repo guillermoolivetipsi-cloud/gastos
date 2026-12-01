@@ -23,6 +23,7 @@ export interface ParaAplicar {
   /** El cierre del resumen que viene, si el PDF lo trae: así lo que compres hasta ese día
    *  cae en el resumen que corresponde, sin estimar. */
   proximoCierre?: string | null;
+  proximoVencimiento?: string | null;
   datos: Pick<Datos, "movimientos" | "recurrentes" | "categorias" | "tasaRec">;
 }
 
@@ -36,7 +37,7 @@ function cambioDelBanco(f: Fila): Partial<Movimiento> {
   return { usd: c.usd, cotizacion: { tasa: redondear(c.importe / c.usd, 6), fuente: "resumen", fecha: c.fecha } };
 }
 
-export async function aplicarResumen({ filas, aplicar, cats, tarjeta, cierre, vence, proximoCierre, datos: d }: ParaAplicar) {
+export async function aplicarResumen({ filas, aplicar, cats, tarjeta, cierre, vence, proximoCierre, proximoVencimiento, datos: d }: ParaAplicar) {
   const ahora = new Date().toISOString();
   // Lo anterior al primer movimiento de la app ya lo tiene Finanzas (venía de la
   // app anterior): se agrega marcado como exportado para no duplicarlo allá.
@@ -108,7 +109,7 @@ export async function aplicarResumen({ filas, aplicar, cats, tarjeta, cierre, ve
     await guardarAjuste("reglasComercio", aprender(reglas, filas.map((f, i) => ({ consumo: f.consumo, categoriaId: f.mov?.categoriaId ?? cats[i] })), d.categorias as Categoria[]));
     // El cierre real ordena en qué resumen cae cada compra, y el vencimiento, cuándo se paga.
     if (p) {
-      await db.cuentas.where("id").equals(tarjeta.id).modify(c => { Object.assign(c, conCierres(c, cierre, proximoCierre ?? null)); c.venceDias = venceDias; });
+      await db.cuentas.where("id").equals(tarjeta.id).modify(c => { Object.assign(c, conCierres(c, cierre, proximoCierre ?? null, vence, proximoVencimiento ?? null)); c.venceDias = venceDias; });
       const hechos = await leerAjuste<Record<string, string>>("resumenesCargados", {});
       await guardarAjuste("resumenesCargados", { ...hechos, [`${tarjeta.id}|${p}`]: ahora });
     }
@@ -119,11 +120,15 @@ export async function aplicarResumen({ filas, aplicar, cats, tarjeta, cierre, ve
 /** Los cierres reales que trae el resumen (el de este y, si viene, el del que sigue), y el
  *  rango «cierra entre el … y el …» corrido para que los incluya: así los meses que
  *  todavía no tienen cierre confirmado se estiman cerca de los reales. */
-export function conCierres(c: Pick<Cuenta, "cierres" | "cierreDesde" | "cierreHasta">, cierre: string, proximo: string | null) {
+export function conCierres(c: Pick<Cuenta, "cierres" | "cierreDesde" | "cierreHasta" | "vencimientos">, cierre: string, proximo: string | null, vence?: string | null, proximoVence?: string | null) {
   const cierres = { ...(c.cierres ?? {}), [cierre.slice(0, 7)]: Number(cierre.slice(8)) };
   if (proximo) cierres[proximo.slice(0, 7)] = Number(proximo.slice(8));
+  // Los vencimientos exactos que dice el banco (no siempre son cierre + los mismos días).
+  const vencimientos = { ...(c.vencimientos ?? {}) };
+  if (vence) vencimientos[cierre.slice(0, 7)] = vence;
+  if (proximo && proximoVence) vencimientos[proximo.slice(0, 7)] = proximoVence;
   const dias = [Number(cierre.slice(8)), ...(proximo ? [Number(proximo.slice(8))] : [])];
   const desde = c.cierreDesde ?? 5, hasta = c.cierreHasta ?? 10;
   const fuera = dias.some(x => x < desde || x > hasta);
-  return { cierres, cierreDesde: fuera ? Math.min(...dias) : desde, cierreHasta: fuera ? Math.max(...dias) : hasta };
+  return { cierres, vencimientos, cierreDesde: fuera ? Math.min(...dias) : desde, cierreHasta: fuera ? Math.max(...dias) : hasta };
 }

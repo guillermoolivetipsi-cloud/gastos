@@ -29,8 +29,9 @@ export type Resumen = {
   /** "2026-09-25". Null si el PDF no las trae con un formato conocido: se preguntan. */
   cierre: string | null;
   vencimiento: string | null;
-  /** El cierre del resumen que viene, si el PDF lo trae (Galicia lo trae). */
+  /** El cierre y el vencimiento del resumen que viene, si el PDF los trae (Galicia los trae). */
   proximoCierre: string | null;
+  proximoVencimiento: string | null;
 };
 
 /** "25-Sep-26", "25/09/26", "25 Sep 2026" → "2026-09-25" */
@@ -109,6 +110,7 @@ export function leerResumen(texto: string): Resumen {
     cierre: deSeis(2) ?? fechaDe(texto, "CIERRE\\s+ACTUAL") ?? fechaDe(texto, "CIERRE"),
     vencimiento: deSeis(3) ?? fechaDe(texto, "VENCIMIENTO\\s+ACTUAL") ?? fechaDe(texto, "VENCIMIENTO"),
     proximoCierre: deSeis(4),
+    proximoVencimiento: deSeis(5),
     cuadra: sub ? Math.abs(sumaArs - declaradoArs!) < 1 && Math.abs(sumaUsd - declaradoUsd!) < 0.05 : null,
   };
 }

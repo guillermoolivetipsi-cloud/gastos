@@ -27,7 +27,8 @@ export function esDudosa(c: Cuenta, fecha: string) {
 }
 
 export const fechaCierre = (c: Cuenta, periodo: string) => fechaEnMes(periodo, cierreDe(c, periodo));
-export const vencimiento = (c: Cuenta, periodo: string) => sumarDias(fechaCierre(c, periodo), c.venceDias ?? 10);
+/** El vencimiento del resumen: el que dijo el banco, o el cierre más los días de siempre. */
+export const vencimiento = (c: Cuenta, periodo: string) => c.vencimientos?.[periodo] ?? sumarDias(fechaCierre(c, periodo), c.venceDias ?? 10);
 
 export interface Cuota {
   mov: Movimiento;

@@ -25,6 +25,8 @@ export interface Cuenta {
   venceDias?: number;
   /** Cierres confirmados: "2026-10" → 8 */
   cierres?: Record<string, number>;
+  /** Vencimientos que dice el banco (el actual y el próximo): "2026-12" → "2027-01-08". */
+  vencimientos?: Record<string, string>;
   orden: number;
   archivada?: boolean;
 }

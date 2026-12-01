@@ -71,7 +71,7 @@ export function SubirResumen({ cuentaId }: { cuentaId?: string }) {
     if (!conc || !tarjeta || !res || guardando) return;
     setGuardando(true);
     try {
-      const { nuevos, corregidos: cambiados } = await aplicarResumen({ filas, aplicar, cats, tarjeta, cierre, vence, proximoCierre: cierre === res.cierre ? res.proximoCierre : null, datos: d });
+      const { nuevos, corregidos: cambiados } = await aplicarResumen({ filas, aplicar, cats, tarjeta, cierre, vence, proximoCierre: cierre === res.cierre ? res.proximoCierre : null, proximoVencimiento: cierre === res.cierre ? res.proximoVencimiento : null, datos: d });
       toast({ texto: `Resumen guardado: ${nuevos} nuevos, ${cambiados} corregidos` });
       nav.volver();
     } catch (e) {
