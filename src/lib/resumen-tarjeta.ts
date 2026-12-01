@@ -32,7 +32,13 @@ export type Resumen = {
   /** El cierre y el vencimiento del resumen que viene, si el PDF los trae (Galicia los trae). */
   proximoCierre: string | null;
   proximoVencimiento: string | null;
+  /** Impuestos y cargos que se pagan de verdad (IVA de servicios digitales, ingresos
+   *  brutos, intereses…), juntos por nombre. Sin la percepción del 30% (te la devuelven
+   *  cuando pagás los dólares con dólares), su devolución, el saldo anterior ni los pagos. */
+  cargos: Cargo[];
 };
+
+export type Cargo = { nombre: string; importe: number };
 
 /** "25-Sep-26", "25/09/26", "25 Sep 2026" → "2026-09-25" */
 function fechaSuelta(dd: string, mm: string, aa: string) {
@@ -52,6 +58,19 @@ const num = (s: string) => Number(s.replace(/\./g, "").replace(",", "."));
 const dos = (n: number) => String(n).padStart(2, "0");
 const limpio = (s: string) => s.replace(/\s+/g, " ").trim();
 // Los renglones en pesos que no son consumos: pagos, devoluciones, impuestos, totales.
+// Un cargo: el renglón arranca (después de la fecha, si la tiene) con el impuesto y termina
+// con el monto en pesos. Lo que va entre paréntesis es la base del cálculo, no el monto.
+const CARGO = /^\s*(?:\d{2}-(?:\d{2}|[A-Za-z]{3})-\d{2}\s+)?((?:INTERES|IIBB|I\.V\.A\.|IVA\b|PERC|GASTOS DE SERVICIO|COMISION|IMPUESTO DE SELLOS|SELLOS).*?)\s+(-?[\d.]+,\d{2})\s*$/i;
+const NO_ES_CARGO = /30\s*%|RG\s*5617|RG\s*4815|DEV|SU PAGO|SALDO|TOTAL/i;
+function nombreDeCargo(t: string) {
+  if (/RG\s*4240/i.test(t)) return "IVA servicios digitales";
+  if (/IIBB|INGRESOS BRUTOS/i.test(t)) return "Ingresos brutos";
+  if (/PERC.*IVA|354\/18/i.test(t)) return "Percepción IVA";
+  if (/INTERES/i.test(t)) return "Intereses";
+  if (/^(I\.V\.A|IVA)/i.test(t)) return "IVA de los intereses";
+  if (/SELLOS/i.test(t)) return "Impuesto de sellos";
+  return "Cargos del banco";
+}
 const NO_ES_CONSUMO = /SU PAGO|DEV[. ]|DB\.|IIBB|I\.?V\.?A|PERCEP|GASTOS DE SERVICIO|TOTAL|SUBTOTAL/i;
 
 export function leerResumen(texto: string): Resumen {
@@ -61,7 +80,15 @@ export function leerResumen(texto: string): Resumen {
   const tarjeta = /MASTERCARD/i.test(texto.slice(0, 600)) ? "Mastercard" : "Visa Galicia";
 
   const consumos: Consumo[] = [];
+  const cargos: Cargo[] = [];
   for (const ln of texto.split("\n")) {
+    const cg = ln.match(CARGO);
+    if (cg && !NO_ES_CARGO.test(ln)) {
+      const nombre = nombreDeCargo(cg[1]), importe = num(cg[2]);
+      const ya = cargos.find(c => c.nombre === nombre);
+      if (ya) ya.importe = Math.round((ya.importe + importe) * 100) / 100; else cargos.push({ nombre, importe });
+      continue;
+    }
     // exterior, Mastercard:  01-Ago-26 COMERCIO(PAIS,MON,  16,99) 00988  19,63
     let m = ln.match(/^\s*(\d{2})-([A-Za-z]{3})-(\d{2})\s+(.+?)\s*\(\s*([A-Z]{3})\s*,\s*([A-Z]{3})\s*,\s*(-?[\d.,]+)\s*\)\s+(\d+)\s+(-?[\d.,]+)\s*$/);
     if (m && MES[m[2].toLowerCase()]) {
@@ -106,7 +133,7 @@ export function leerResumen(texto: string): Resumen {
   const deSeis = (k: number) => (seis ? fechaSuelta(seis[3 * k + 1], seis[3 * k + 2], seis[3 * k + 3]) : null);
 
   return {
-    numero, tarjeta, consumos, sumaArs, sumaUsd, declaradoArs, declaradoUsd,
+    numero, tarjeta, consumos, cargos: cargos.filter(c => c.importe > 0), sumaArs, sumaUsd, declaradoArs, declaradoUsd,
     cierre: deSeis(2) ?? fechaDe(texto, "CIERRE\\s+ACTUAL") ?? fechaDe(texto, "CIERRE"),
     vencimiento: deSeis(3) ?? fechaDe(texto, "VENCIMIENTO\\s+ACTUAL") ?? fechaDe(texto, "VENCIMIENTO"),
     proximoCierre: deSeis(4),

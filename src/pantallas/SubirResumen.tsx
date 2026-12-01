@@ -4,7 +4,7 @@ import { leerAjuste } from "../db";
 import { useNav } from "../nav";
 import type { Cuenta } from "../tipos";
 import { conciliar, type Conciliacion, type Fila } from "../lib/conciliar";
-import { aplicarResumen } from "../lib/aplicarResumen";
+import { aplicarResumen, CAT_IMPUESTOS, yaTieneCargos } from "../lib/aplicarResumen";
 import { fechaCorta, mesCorto, nombreMes, periodoDe, sumarDias } from "../lib/fecha";
 import { num } from "../lib/formato";
 import { textoDePdf } from "../lib/pdf";
@@ -29,6 +29,7 @@ export function SubirResumen({ cuentaId }: { cuentaId?: string }) {
   const [cats, setCats] = useState<Record<number, string>>({});
   const [aplicar, setAplicar] = useState<Record<number, boolean>>({});
   const [guardando, setGuardando] = useState(false);
+  const [conCargos, setConCargos] = useState(true);
   const tarjetas = d.cuentas.filter(c => c.esTarjeta && !c.archivada);
   const tarjeta = d.cuentas.find(c => c.id === tarjetaId);
   const catsGasto = d.categorias.filter(c => c.tipo === "gasto" && !c.archivada);
@@ -71,7 +72,7 @@ export function SubirResumen({ cuentaId }: { cuentaId?: string }) {
     if (!conc || !tarjeta || !res || guardando) return;
     setGuardando(true);
     try {
-      const { nuevos, corregidos: cambiados } = await aplicarResumen({ filas, aplicar, cats, tarjeta, cierre, vence, proximoCierre: cierre === res.cierre ? res.proximoCierre : null, proximoVencimiento: cierre === res.cierre ? res.proximoVencimiento : null, datos: d });
+      const { nuevos, corregidos: cambiados } = await aplicarResumen({ filas, aplicar, cats, tarjeta, cierre, vence, proximoCierre: cierre === res.cierre ? res.proximoCierre : null, proximoVencimiento: cierre === res.cierre ? res.proximoVencimiento : null, cargos: conCargos ? res.cargos : [], datos: d });
       toast({ texto: `Resumen guardado: ${nuevos} nuevos, ${cambiados} corregidos` });
       nav.volver();
     } catch (e) {
@@ -194,6 +195,36 @@ export function SubirResumen({ cuentaId }: { cuentaId?: string }) {
               </div>
             );
           })}
+
+          {/* Impuestos y cargos: una sola fila por resumen, en «Impuestos». */}
+          {res.cargos.length > 0 && tarjeta && (() => {
+            const total = res.cargos.reduce((t, c) => t + c.importe, 0);
+            const ya = !!cierre && yaTieneCargos(d.movimientos, tarjeta.id, cierre);
+            const si = conCargos && !ya;
+            const f = cierre || res.cierre || "";
+            return (
+              <div>
+                <GrupoT titulo="Impuestos y cargos"
+                  ayuda="Los que pagás de verdad entran como un gasto en pesos de la tarjeta, con la fecha del cierre. No se cargan la percepción del 30% (te la devuelven cuando pagás los dólares con dólares), su devolución, el saldo anterior ni los pagos." />
+                <div className="caja lista">
+                  <div className="fila" style={{ flexDirection: "column", alignItems: "stretch", gap: 6, opacity: si || ya ? 1 : .6 }}>
+                    <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                      {f && <Dia dia={Number(f.slice(8))} abajo={mesCorto(f.slice(0, 7))} />}
+                      <span style={{ flex: 1, minWidth: 0 }}>
+                        <div>Impuestos y cargos · {tarjeta.nombre}</div>
+                        <div className="mini tenue">{CAT_IMPUESTOS} · {res.cargos.map(c => `${c.nombre} ${num(Math.round(c.importe))}`).join(" · ")}</div>
+                      </span>
+                      <span className="derecha num">$ {num(total)}</span>
+                    </div>
+                    <div style={{ display: "flex", justifyContent: "flex-end", paddingLeft: 42 }}>
+                      {ya ? <span className="mini tenue"><span className="ok">✓</span> ya cargado</span>
+                        : <button className={`toggle ${si ? "si" : "no"}`} aria-pressed={si} onClick={() => setConCargos(x => !x)}>{si ? "se agrega" : "no"}</button>}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           {conc && conc.sobrantes.length > 0 && (
             <>

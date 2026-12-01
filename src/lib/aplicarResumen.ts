@@ -6,6 +6,7 @@ import { aUsd, cotizar } from "./cotizaciones";
 import { periodoDe } from "./fecha";
 import { redondear } from "./formato";
 import { recurrenteDe } from "./recurrentes";
+import type { Cargo } from "./resumen-tarjeta";
 
 /* Guardar un resumen de tarjeta ya revisado: agrega lo que faltaba, corrige cuenta o
    moneda de lo que estaba mal cargado, vincula cobros con sus recurrentes, aprende
@@ -24,6 +25,9 @@ export interface ParaAplicar {
    *  cae en el resumen que corresponde, sin estimar. */
   proximoCierre?: string | null;
   proximoVencimiento?: string | null;
+  /** Los impuestos y cargos del resumen, si van: entran como un solo gasto en pesos de la
+   *  tarjeta, con la fecha del cierre y en «Impuestos» (se crea si no existe). */
+  cargos?: Cargo[];
   datos: Pick<Datos, "movimientos" | "recurrentes" | "categorias" | "tasaRec">;
 }
 
@@ -37,7 +41,7 @@ function cambioDelBanco(f: Fila): Partial<Movimiento> {
   return { usd: c.usd, cotizacion: { tasa: redondear(c.importe / c.usd, 6), fuente: "resumen", fecha: c.fecha } };
 }
 
-export async function aplicarResumen({ filas, aplicar, cats, tarjeta, cierre, vence, proximoCierre, proximoVencimiento, datos: d }: ParaAplicar) {
+export async function aplicarResumen({ filas, aplicar, cats, tarjeta, cierre, vence, proximoCierre, proximoVencimiento, cargos = [], datos: d }: ParaAplicar) {
   const ahora = new Date().toISOString();
   // Lo anterior al primer movimiento de la app ya lo tiene Finanzas (venía de la
   // app anterior): se agrega marcado como exportado para no duplicarlo allá.
@@ -98,10 +102,25 @@ export async function aplicarResumen({ filas, aplicar, cats, tarjeta, cierre, ve
     }
   }
 
+  // Los impuestos y cargos: un solo gasto por resumen.
+  const totalCargos = redondear(cargos.reduce((t, c) => t + c.importe, 0), 2);
+  let catNueva: Categoria | null = null;
+  if (totalCargos > 0 && cierre && !yaTieneCargos(d.movimientos, tarjeta.id, cierre)) {
+    let cat = d.categorias.find(c => c.tipo === "gasto" && c.nombre.trim().toLowerCase() === CAT_IMPUESTOS.toLowerCase());
+    if (!cat) cat = catNueva = { id: nuevoId(), nombre: CAT_IMPUESTOS, tipo: "gasto", icono: "percentage", color: "#C2410C", orden: d.categorias.length };
+    const cot = await cotizar("ARS", cierre, tarjeta.dolar);
+    agregados.push({
+      id: nuevoId(), tipo: "gasto", fecha: cierre, monto: totalCargos, moneda: "ARS", usd: cot ? aUsd(totalCargos, cot.tasa) : null, cotizacion: cot ?? undefined,
+      cuentaId: tarjeta.id, categoriaId: cat.id, etiquetas: [], comentario: `${COMENTARIO_CARGOS} · ${cargos.map(c => `${c.nombre} ${Math.round(c.importe).toLocaleString("es-AR")}`).join(" · ")}`,
+      creado: ahora, modificado: ahora,
+    });
+  }
+
   // 3) …y se guarda todo junto.
   const p = cierre ? periodoDe(cierre) : null;
   const venceDias = cierre && vence ? Math.max(1, Math.round((new Date(vence).getTime() - new Date(cierre).getTime()) / 864e5)) : tarjeta.venceDias;
-  await db.transaction("rw", [db.movimientos, db.cuentas, db.ajustes], async () => {
+  await db.transaction("rw", [db.movimientos, db.cuentas, db.ajustes, db.categorias], async () => {
+    if (catNueva) await db.categorias.add(catNueva);
     await db.movimientos.bulkAdd(agregados);
     await db.movimientos.bulkUpdate(cambios.map(x => ({ key: x.id, changes: x.changes })));
     // Aprende los comercios: los que coincidieron y los que categorizaste.
@@ -116,6 +135,12 @@ export async function aplicarResumen({ filas, aplicar, cats, tarjeta, cierre, ve
   });
   return { nuevos: agregados.length, corregidos: cambios.filter(x => "cuentaId" in x.changes).length };
 }
+
+export const CAT_IMPUESTOS = "Impuestos";
+export const COMENTARIO_CARGOS = "Impuestos y cargos";
+/** Si los impuestos de ese resumen ya se cargaron (al volver a subirlo, no se duplican). */
+export const yaTieneCargos = (movs: Movimiento[], tarjetaId: string, cierre: string) =>
+  movs.some(m => m.cuentaId === tarjetaId && m.fecha === cierre && m.tipo === "gasto" && !!m.comentario?.startsWith(COMENTARIO_CARGOS));
 
 /** Los cierres reales que trae el resumen (el de este y, si viene, el del que sigue), y el
  *  rango «cierra entre el … y el …» corrido para que los incluya: así los meses que
